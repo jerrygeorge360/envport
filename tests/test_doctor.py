@@ -48,6 +48,7 @@ class DoctorTests(unittest.TestCase):
 
     def test_missing_tools_get_fixes_and_only_required_ones_fail_the_report(self):
         with patch.object(doctor.shutil, "which", return_value=None), \
+                patch.object(doctor.sys, "platform", "linux"), \
                 patch.object(doctor, "system", return_value=("Ubuntu 24.04", "apt", False)), \
                 patch.dict(doctor.os.environ, {"DISPLAY": ":1"}):
             report = doctor.run(self.ops)
