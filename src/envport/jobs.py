@@ -107,7 +107,13 @@ def worker(ops, identifier):
             try:
                 code = child.wait(timeout=timeout)
             except subprocess.TimeoutExpired:
-                os.killpg(child.pid, signal.SIGTERM)
+                # macOS reports EPERM (not ESRCH) for a group whose members have all
+                # exited but are not yet reaped; either way there is nothing to signal.
+                gone = (ProcessLookupError, PermissionError)
+                try:
+                    os.killpg(child.pid, signal.SIGTERM)
+                except gone:
+                    pass
                 # The leader may exit while descendants ignore TERM. Watch the
                 # group, then KILL it independently of the leader's exit state.
                 deadline = time.monotonic() + 2
@@ -115,12 +121,12 @@ def worker(ops, identifier):
                     child.poll()
                     try:
                         os.killpg(child.pid, 0)
-                    except ProcessLookupError:
+                    except gone:
                         break
                     time.sleep(0.05)
                 try:
                     os.killpg(child.pid, signal.SIGKILL)
-                except ProcessLookupError:
+                except gone:
                     pass
                 child.wait()
                 raise OpsError("JOB_TIMEOUT", "Job exceeded its configured time limit.") from None

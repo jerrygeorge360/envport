@@ -4,6 +4,7 @@ import base64
 import io
 import json
 import os
+import signal
 import subprocess
 import sys
 import tempfile
@@ -81,6 +82,28 @@ class InterfaceTests(unittest.TestCase):
             self.assertEqual(final["status"], expected)
             if task_name == "timeout":
                 self.assertEqual(final["code"], "JOB_TIMEOUT")
+
+    def test_timeout_is_reported_when_signalling_an_exited_group_is_refused(self):
+        # macOS answers EPERM instead of ESRCH once every group member has exited.
+        self.profile["tasks"]["slow"] = {"argv": [sys.executable, "-c", "import time; time.sleep(30)"],
+                                        "cwd": str(self.root), "timeout_seconds": 1}
+        write_json(self.profile_path, self.profile, replace=True)
+        # Write the job receipt directly so no detached worker races this one.
+        identifier = "a" * 32
+        receipt = self.data / "jobs" / (identifier + ".json")
+        write_json(receipt, {"ok": True, "id": identifier, "project": "sample", "environment": "staging",
+                             "kind": "task", "task": "slow", "status": "queued",
+                             "created_at": "2026-01-01T00:00:00+00:00"})
+        job = {"id": identifier}
+        real_killpg = os.killpg
+
+        def macos_killpg(pid, sig):
+            real_killpg(pid, signal.SIGKILL)
+            raise PermissionError()
+        with patch("envport.jobs.os.killpg", side_effect=macos_killpg):
+            worker(self.ops, job["id"])
+        final = json.loads(read_private(self.data / "jobs" / (job["id"] + ".json")))
+        self.assertEqual((final["status"], final["code"]), ("failed", "JOB_TIMEOUT"))
 
     def test_task_with_missing_program_names_the_problem(self):
         self.profile["tasks"]["missing"] = {"argv": ["envport-no-such-program-xyz"], "cwd": str(self.root)}
