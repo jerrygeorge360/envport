@@ -1,0 +1,14 @@
+{
+  "ssh": {"host": "server.example.com", "user": "deploy", "port": 22},
+  "remote_root": "/srv/example",
+  "expected_env": {"APP_ENV": "development"},
+  "github": {"repository": "example/project", "workflow": "deploy.yml", "ref": "main"},
+  "tasks": {
+    "build": {
+      "argv": ["python3", "-m", "compileall", "-q", "src"],
+      "cwd": "/absolute/path/to/project",
+      "timeout_seconds": 3600,
+      "secret_env": {}
+    }
+  }
+}

@@ -1,0 +1,26 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "envport"
+version = "0.1.0"
+description = "Let AI agents manage server .env files over SSH without ever seeing secret values"
+requires-python = ">=3.10"
+license = "MIT"
+license-files = ["LICENSE"]
+classifiers = [
+    "Operating System :: POSIX :: Linux",
+    "Operating System :: MacOS",
+    "Programming Language :: Python :: 3",
+]
+dependencies = []
+
+[project.optional-dependencies]
+keyring = ["keyring>=25,<26"]
+
+[project.scripts]
+envport = "envport.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]

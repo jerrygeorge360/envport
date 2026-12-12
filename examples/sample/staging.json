@@ -1,0 +1,21 @@
+{
+  "ssh": {
+    "host": "staging.example.com",
+    "user": "deploy",
+    "port": 22,
+    "identity_file": "~/.ssh/project-deploy"
+  },
+  "remote_root": "/srv/my-project/staging",
+  "remote_python": "python3",
+  "expected_env": {
+    "APP_ENV": "staging",
+    "APP_URL": "https://staging.example.com",
+    "DB_DATABASE": "my_project_staging"
+  },
+  "github": {
+    "repository": "example/project",
+    "workflow": "deploy-staging.yml",
+    "ref": "staging"
+  },
+  "tasks": {}
+}

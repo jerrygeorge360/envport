@@ -1,0 +1,19 @@
+#!/usr/bin/env python3
+"""Run from any directory without installing packages into system Python."""
+import os
+import sys
+from pathlib import Path
+
+root = Path(__file__).resolve().parents[1]
+virtualenv = root / ".venv"
+interpreter = virtualenv / "bin/python"
+if interpreter.exists() and Path(sys.prefix) != virtualenv:
+    os.execv(str(interpreter), [str(interpreter), str(Path(__file__).resolve()), *sys.argv[1:]])
+
+source = str(root / "src")
+sys.path.insert(0, source)
+os.environ["PYTHONPATH"] = source + (os.pathsep + os.environ["PYTHONPATH"] if os.environ.get("PYTHONPATH") else "")
+
+from envport.cli import main
+
+raise SystemExit(main())

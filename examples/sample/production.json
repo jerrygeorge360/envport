@@ -1,0 +1,21 @@
+{
+  "ssh": {
+    "host": "production.example.com",
+    "user": "deploy",
+    "port": 22,
+    "identity_file": "~/.ssh/project-deploy"
+  },
+  "remote_root": "/srv/my-project/production",
+  "remote_python": "python3",
+  "expected_env": {
+    "APP_ENV": "production",
+    "APP_URL": "https://production.example.com",
+    "DB_DATABASE": "my_project_production"
+  },
+  "github": {
+    "repository": "example/project",
+    "workflow": "deploy-production.yml",
+    "ref": "main"
+  },
+  "tasks": {}
+}
