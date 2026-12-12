@@ -198,8 +198,49 @@ def remote_checks(ops, project, environment):
         checks.append(check("Server environment", report.get("environment_verified") is True,
                             "everything on the server", True,
                             ", ".join(k + "=" + v for k, v in sorted(profile["expected_env"].items())),
-                            "The server's .env does not match expected_env in the profile, or is not valid."))
+                            environment_fix(report, profile, root)))
     return checks
+
+
+PARSE_PROBLEMS = {
+    "duplicate_key": "has a duplicate key",
+    "malformed_line": "has a line that isn't KEY=value",
+    "unclosed_quote": "has a quoted value that is never closed",
+    "text_after_quote": "has text after a closing quote",
+    "not_utf8": "is not valid UTF-8 text",
+    "invalid_or_too_large": "contains a null byte or is larger than 2 MiB",
+    "unreadable": "could not be read",
+}
+NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]*\Z")
+
+
+def environment_fix(report, profile, root):
+    """Explain a failed identity check with key names and line numbers only, never values."""
+    expected = profile["expected_env"]
+    problem = report.get("parse_error")
+    if isinstance(problem, dict) and problem.get("kind") in PARSE_PROBLEMS:
+        text = "The server's .env " + PARSE_PROBLEMS[problem["kind"]]
+        key = problem.get("duplicate_key")
+        if isinstance(key, str) and NAME.match(key):
+            text += " (" + key + ")"
+        line = problem.get("line")
+        if type(line) is int and 0 < line < 10 ** 7:
+            text += " on line " + str(line)
+        return text + ", so EnvPort can't check it. Fix " + root + "/.env on the server."
+
+    def names(field):
+        value = report.get(field)
+        return [k for k in value if isinstance(k, str) and k in expected] if isinstance(value, list) else []
+    missing, mismatched = names("missing_keys"), names("mismatched_keys")
+    parts = []
+    if mismatched:
+        parts.append("these keys have a different value on the server: " + ", ".join(mismatched))
+    if missing:
+        parts.append("these keys are missing from the server's .env: " + ", ".join(missing))
+    if not parts:
+        return "The server's .env does not match expected_env in the profile, or is not valid."
+    return ("Compared with the profile, " + "; ".join(parts) + ". Check them on the server; if the server "
+            "is right, update expected_env in the profile. Don't change the server just to pass this check.")
 
 
 def run(ops, project=None, environment=None):

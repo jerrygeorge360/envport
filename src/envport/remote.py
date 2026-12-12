@@ -15,7 +15,16 @@ import base64, contextlib, hashlib, json, os, re, stat, subprocess, sys, tempfil
 MAX_CONFIG = 2 * 1024 * 1024
 class OpsError(Exception):
     def __init__(self, code, message, details=None):
+        self.message = message
         self.details = details or {}
+PARSE_PROBLEMS = {
+    "Invalid or oversized configuration.": "invalid_or_too_large",
+    "Configuration must be UTF-8.": "not_utf8",
+    "Configuration has malformed entries.": "malformed_line",
+    "Configuration contains a duplicate key.": "duplicate_key",
+    "Quoted configuration values have invalid trailing text.": "text_after_quote",
+    "Configuration has an unterminated quoted value.": "unclosed_quote",
+}
 ''' + inspect.getsource(dotenv) + '''
 def fail(code, details=None):
     result = {"ok": False, "code": code}
@@ -85,9 +94,20 @@ def doctor(root, expected):
         try:
             with open(path, "rb") as handle:
                 values = dotenv(handle.read(MAX_CONFIG + 1))
-            report["environment_verified"] = all(values.get(k) == v for k, v in expected.items())
+            # Key names only: which expected keys are absent or hold a different value.
+            report["missing_keys"] = sorted(k for k in expected if k not in values)
+            report["mismatched_keys"] = sorted(k for k in expected if k in values and values[k] != expected[k])
+            report["environment_verified"] = not report["missing_keys"] and not report["mismatched_keys"]
+        except OpsError as error:
+            report["environment_verified"] = False
+            problem = {"kind": PARSE_PROBLEMS.get(error.message, "unreadable")}
+            for field in ("line", "duplicate_key"):
+                if field in error.details:
+                    problem[field] = error.details[field]
+            report["parse_error"] = problem
         except Exception:
             report["environment_verified"] = False
+            report["parse_error"] = {"kind": "unreadable"}
     print(json.dumps(report))
     sys.exit(0)
 
@@ -239,6 +259,9 @@ class SSH:
                 import re
                 if isinstance(duplicate, str) and re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", duplicate):
                     safe_details["duplicate_key"] = duplicate
+                line = details.get("line") if isinstance(details, dict) else None
+                if type(line) is int and 0 < line < 10 ** 7:
+                    safe_details["line"] = line
                 if code not in REMOTE_MESSAGES:
                     code = "REMOTE_OPERATION_FAILED"
                 raise OpsError(code, REMOTE_MESSAGES[code], safe_details)

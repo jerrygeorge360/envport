@@ -80,6 +80,25 @@ class DoctorTests(unittest.TestCase):
             self.assertTrue(checks[name]["fix"])
         self.assertIn("deploy", checks["Server .env owner"]["fix"])
 
+    def test_environment_failure_names_keys_but_never_values(self):
+        self.remote.call.return_value = dict(HEALTHY, environment_verified=False, missing_keys=["DB_DATABASE"],
+                                             mismatched_keys=["APP_ENV", "INJECTED_" + CANARY])
+        fix = self.by_name(doctor.run(self.ops, "app", "staging"))["Server environment"]["fix"]
+        self.assertIn("different value on the server: APP_ENV", fix)
+        self.assertNotIn("DB_DATABASE", fix)  # not one of this profile's expected keys
+        self.assertFalse(CANARY in fix)
+
+    def test_parse_errors_are_explained_with_line_and_key(self):
+        self.remote.call.return_value = dict(HEALTHY, environment_verified=False,
+                                             parse_error={"kind": "duplicate_key", "duplicate_key": "MAIL_HOST", "line": 14})
+        fix = self.by_name(doctor.run(self.ops, "app", "staging"))["Server environment"]["fix"]
+        self.assertIn("has a duplicate key (MAIL_HOST) on line 14", fix)
+        self.assertIn("/srv/app/.env", fix)
+        self.remote.call.return_value = dict(HEALTHY, environment_verified=False,
+                                             parse_error={"kind": CANARY, "line": "x" + CANARY})
+        fix = self.by_name(doctor.run(self.ops, "app", "staging"))["Server environment"]["fix"]
+        self.assertFalse(CANARY in fix)
+
     def test_connection_failure_suggests_the_manual_ssh_command(self):
         self.remote.call.side_effect = OpsError("SSH_FAILED", "Could not connect over SSH.")
         report = doctor.run(self.ops, "app", "staging")

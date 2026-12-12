@@ -62,7 +62,11 @@ class RemoteTests(unittest.TestCase):
     def assert_failure(self, result, code):
         self.assertIs(result.get("ok"), False)
         self.assertTrue(result.get("code") == code)
-        self.assertEqual(set(result), {"ok", "code"})
+        self.assertLessEqual(set(result), {"ok", "code", "details"})
+        # Parse errors may name a line or a duplicate key; never anything else.
+        self.assertLessEqual(set(result.get("details", {})), {"line", "duplicate_key"})
+        if "line" in result.get("details", {}):
+            self.assertIsInstance(result["details"]["line"], int)
 
     def test_status_verifies_identity_without_exposing_values(self):
         result = self.request()
@@ -240,10 +244,35 @@ class RemoteTests(unittest.TestCase):
             self.assertEqual(caught.exception.code, "INVALID_RECEIPT")
             self.assertFalse(CANARY.decode() in str(caught.exception))
 
+    def test_remote_doctor_names_mismatched_and_missing_keys_without_values(self):
+        expected = {"APP_ENV": "staging", "APP_URL": "https://" + CANARY.decode(), "DB_DATABASE": "app"}
+        result = self.request("doctor", expected=expected)
+        self.assertIs(result["environment_verified"], False)
+        self.assertEqual(result["missing_keys"], ["APP_URL", "DB_DATABASE"])
+        self.env.write_bytes(b"APP_ENV=production\nAPP_URL=https://" + CANARY + b"/\nDB_DATABASE=app\n")
+        result = self.request("doctor", expected=expected)
+        self.assertEqual((result["missing_keys"], result["mismatched_keys"]), ([], ["APP_ENV", "APP_URL"]))
+
+    def test_remote_doctor_explains_why_the_env_does_not_parse(self):
+        cases = [
+            (b"APP_ENV=staging\nTOKEN=" + CANARY + b"\nTOKEN=again\n", {"kind": "duplicate_key", "duplicate_key": "TOKEN", "line": 3}),
+            (b"APP_ENV=staging\nnot a valid line " + CANARY + b"\n", {"kind": "malformed_line", "line": 2}),
+            (b'APP_ENV=staging\nTOKEN="' + CANARY + b"\n", {"kind": "unclosed_quote", "line": 2}),
+            (b"APP_ENV=staging\nTOKEN='" + CANARY + b"' junk\n", {"kind": "text_after_quote", "line": 2}),
+            (b"APP_ENV=staging\nTOKEN=\xff\n", {"kind": "not_utf8"}),
+        ]
+        for data, problem in cases:
+            with self.subTest(problem=problem["kind"]):
+                self.env.write_bytes(data)
+                result = self.request("doctor")
+                self.assertIs(result["environment_verified"], False)
+                self.assertEqual(result["parse_error"], problem)
+
     def test_remote_doctor_reports_booleans_and_never_values(self):
         result = self.request("doctor")
         self.assertEqual(set(result), {"ok", "python", "git", "root_ok", "env_found", "env_owned",
-                                       "environment_verified"})
+                                       "environment_verified", "missing_keys", "mismatched_keys"})
+        self.assertEqual((result["missing_keys"], result["mismatched_keys"]), ([], []))
         self.assertTrue(result["root_ok"] and result["env_found"] and result["env_owned"])
         self.assertIs(result["environment_verified"], True)
         self.assertRegex(result["python"], r"^3\.\d+\.\d+$")

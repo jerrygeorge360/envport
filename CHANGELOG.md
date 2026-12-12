@@ -23,6 +23,10 @@ All notable changes to EnvPort are listed here. The format follows
   `SSH_TIMEOUT`, `REMOTE_PYTHON_MISSING`, `REMOTE_PYTHON_FAILED`, `INVALID_RECEIPT`,
   `GH_NOT_INSTALLED`, `GH_NOT_SIGNED_IN`, `KEYRING_NOT_INSTALLED` and, for background
   tasks, `COMMAND_NOT_FOUND`. Server-side errors explain what to check.
+- `doctor` now explains a failed environment check: which expected keys are missing or
+  hold a different value, or why the `.env` can't be read (for example a duplicate key and
+  its line number). Key names and line numbers only, never values. Parse errors from
+  `config push`/`diff` also include the line number.
 
 ## [0.1.0]
 

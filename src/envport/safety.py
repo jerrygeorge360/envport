@@ -141,10 +141,10 @@ def dotenv(data, spans=None):
             continue
         match = re.fullmatch(r"(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*)", line)
         if not match:
-            raise OpsError("INVALID_CONFIG", "Configuration has malformed entries.")
+            raise OpsError("INVALID_CONFIG", "Configuration has malformed entries.", {"line": start + 1})
         if match[1] in values:
             raise OpsError("INVALID_CONFIG", "Configuration contains a duplicate key.",
-                           {"duplicate_key": match[1]})
+                           {"duplicate_key": match[1], "line": start + 1})
         key, value = match.groups()
         if value.startswith(('"', "'")):
             quote = value[0]
@@ -161,13 +161,15 @@ def dotenv(data, spans=None):
                 if closing is not None:
                     trailing = remainder[closing + 1:].strip()
                     if trailing and not trailing.startswith("#"):
-                        raise OpsError("INVALID_CONFIG", "Quoted configuration values have invalid trailing text.")
+                        raise OpsError("INVALID_CONFIG", "Quoted configuration values have invalid trailing text.",
+                                       {"line": position})
                     pieces.append(remainder[:closing])
                     value = "\n".join(pieces)
                     break
                 pieces.append(remainder)
                 if position >= len(lines):
-                    raise OpsError("INVALID_CONFIG", "Configuration has an unterminated quoted value.")
+                    raise OpsError("INVALID_CONFIG", "Configuration has an unterminated quoted value.",
+                                   {"line": start + 1})
                 remainder = lines[position]
                 position += 1
         else:
