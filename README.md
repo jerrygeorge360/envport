@@ -1,5 +1,8 @@
 # EnvPort
 
+[![tests](https://github.com/jerrygeorge360/envport/actions/workflows/tests.yml/badge.svg)](https://github.com/jerrygeorge360/envport/actions/workflows/tests.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+
 **Let your AI assistant manage your server's `.env` files without ever seeing your secrets.**
 
 Updating a `.env` file on a server usually means looking up the address, SSHing in,
@@ -83,7 +86,7 @@ Native Windows support would be a welcome contribution; see [CONTRIBUTING.md](CO
 **1. Get EnvPort.** Clone this repository and check what your computer has:
 
 ```bash
-git clone <this repository's URL> envport
+git clone https://github.com/jerrygeorge360/envport.git
 cd envport
 ./bin/envport doctor
 ```
