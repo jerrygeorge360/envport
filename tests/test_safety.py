@@ -9,7 +9,7 @@ import unittest
 from unittest.mock import Mock, patch
 
 from envport.operations import Operations
-from envport.safety import OpsError, atomic_write, difference, dotenv, outside_git, read_private
+from envport.safety import OpsError, atomic_write, difference, dotenv, no_symlinks, outside_git, read_private
 
 
 CANARY = b"fake-local-canary-73e9"
@@ -79,6 +79,27 @@ class SafetyTests(unittest.TestCase):
                 self.assert_code("UNSAFE_PATH", lambda: read_private(path))
                 self.assert_code("UNSAFE_PATH", lambda: atomic_write(path, b"replacement", replace=True))
         self.assertTrue(original.read_bytes() == CONFIG)
+
+    def test_root_owned_system_links_in_parents_are_allowed_but_never_the_path_itself(self):
+        real = self.root / "private" / "var"
+        real.mkdir(parents=True)
+        link = self.root / "var"
+        link.symlink_to(real, target_is_directory=True)
+        target = link / "snapshot.env"
+        self.assert_code("UNSAFE_PATH", lambda: no_symlinks(target))  # user-owned link
+
+        lstat = os.lstat
+
+        def as_root(path, *args, **kwargs):
+            result = lstat(path, *args, **kwargs)
+            if Path(path) == link:
+                fields = list(result)
+                fields[stat.ST_UID] = 0
+                return os.stat_result(fields)
+            return result
+        with patch("envport.safety.os.lstat", side_effect=as_root):
+            self.assertEqual(no_symlinks(target), target)  # like macOS /var -> /private/var
+            self.assert_code("UNSAFE_PATH", lambda: no_symlinks(link))  # the managed path itself
 
     def test_read_private_rejects_shared_permissions_and_hardlinks(self):
         target = self.root / "copy.env"

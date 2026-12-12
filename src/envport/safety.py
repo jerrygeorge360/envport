@@ -31,7 +31,11 @@ def no_symlinks(path):
     path = Path(path).absolute()
     for candidate in [*reversed(path.parents), path]:
         if candidate.is_symlink():
-            raise OpsError("UNSAFE_PATH", "Symbolic links are not allowed for managed paths.")
+            # Root-owned system links in parent folders (macOS /tmp and /var point into
+            # /private) cannot be redirected by other users, so they are allowed. The
+            # managed path itself, and any link not owned by root, never are.
+            if candidate == path or os.lstat(candidate).st_uid != 0:
+                raise OpsError("UNSAFE_PATH", "Symbolic links are not allowed for managed paths.")
     return path
 
 
